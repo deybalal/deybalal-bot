@@ -1,14 +1,20 @@
-import cron from "node-cron";
 import { Bot, InlineKeyboard } from "grammy";
 import "dotenv/config";
 import prisma from "../src/db.ts";
 
-const bot = new Bot(process.env.BOT_TOKEN!);
+const token = process.env.BOT_TOKEN;
+
+if (!token) {
+  throw new Error("BOT_TOKEN is not configured");
+}
+
+const bot = new Bot(token);
 
 async function sendFeaturedSong() {
   console.log("Starting sendFeaturedSong job...");
+
   try {
-    // 1. Get SongOfTheDay (most recent one)
+    // 1. Get the most recent SongOfTheDay
     const featured = await prisma.songOfTheDay.findFirst({
       orderBy: { createdAt: "desc" },
       include: {
@@ -20,7 +26,7 @@ async function sendFeaturedSong() {
       },
     });
 
-    if (!featured || !featured.song || !featured.song.telegram) {
+    if (!featured?.song?.telegram) {
       console.log("No featured song found or missing telegram data.");
       return;
     }
@@ -32,6 +38,9 @@ async function sendFeaturedSong() {
       where: {
         sendDailyFeatured: true,
         telegramId: { not: null },
+      },
+      select: {
+        telegramId: true,
       },
     });
 
@@ -49,11 +58,11 @@ async function sendFeaturedSong() {
       .row()
       .text("غیرفعال کردن", "featured");
 
-    // Use 320 quality if available, fallback to 128 or 64
+    // 3. Select the available audio file
     const fileId =
-      song.telegram?.file_id_128 ||
-      song.telegram?.file_id_320 ||
-      song.telegram?.file_id_64 ||
+      song.telegram.file_id_128 ||
+      song.telegram.file_id_320 ||
+      song.telegram.file_id_64 ||
       "";
 
     if (!fileId) {
@@ -61,7 +70,10 @@ async function sendFeaturedSong() {
       return;
     }
 
-    // 3. Broadcast to users
+    // 4. Broadcast to users
+    let successCount = 0;
+    let failureCount = 0;
+
     for (const user of users) {
       if (!user.telegramId) continue;
 
@@ -74,28 +86,26 @@ async function sendFeaturedSong() {
           parse_mode: "HTML",
           reply_markup: inline,
         });
-        console.log(`Successfully sent to Telegram ID: ${user.telegramId}`);
+
+        successCount++;
       } catch (err) {
+        failureCount++;
         console.error(`Failed to send to Telegram ID: ${user.telegramId}`, err);
       }
 
       // Small delay to avoid hitting Telegram API rate limits
       await new Promise((res) => setTimeout(res, 50));
     }
+
+    console.log(
+      `Featured song broadcast completed. Success: ${successCount}, Failed: ${failureCount}`
+    );
   } catch (error) {
     console.error("Error sending featured song:", error);
+    process.exitCode = 1;
+  } finally {
+    await prisma.$disconnect();
   }
 }
 
-// Schedule it to run every day at 13:00 Tehran time
-cron.schedule(
-  "0 13 * * *",
-  async () => {
-    await sendFeaturedSong();
-  },
-  {
-    timezone: "Asia/Tehran",
-  }
-);
-
-console.log("sendFeaturedSongOfTheDay job scheduled for 13:00 Tehran time.");
+sendFeaturedSong();

@@ -1,9 +1,9 @@
-import cron from "node-cron";
 import "dotenv/config";
 import prisma from "../src/db.ts";
 
 async function setFeaturedSong() {
   console.log("Starting setFeaturedSong job...");
+
   try {
     const songCount = await prisma.song.count();
 
@@ -15,7 +15,7 @@ async function setFeaturedSong() {
     const skip = Math.floor(Math.random() * songCount);
 
     const randomSong = await prisma.song.findFirst({
-      skip: skip,
+      skip,
     });
 
     if (!randomSong) {
@@ -35,16 +35,10 @@ async function setFeaturedSong() {
     console.log("Featured song set:", songOfTheDay);
   } catch (error) {
     console.error("Error setting featured song:", error);
+    process.exitCode = 1;
+  } finally {
+    await prisma.$disconnect();
   }
 }
 
-// Schedule it to run every day at 1:00 AM Tehran time
-cron.schedule(
-  "0 1 * * *",
-  async () => {
-    await setFeaturedSong();
-  },
-  {
-    timezone: "Asia/Tehran",
-  }
-);
+setFeaturedSong();
