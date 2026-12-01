@@ -548,11 +548,13 @@ app.post("/bkUp09trxWhy41Not31", async (c) => {
     const execAsync = promisify(exec);
     const cwd = process.cwd();
 
-    const { stdout } = await execAsync("node run scripts/exportEverything.ts", {
+    const { stdout } = await execAsync("node scripts/exportEverything.ts", {
       cwd,
     });
 
-    const filePath = stdout.trim();
+    const output = stdout.trim();
+
+    const filePath = output.match(/📁 File saved to:\s*(.*)/)?.[1] ?? "";
 
     return c.json({ success: true, path: filePath });
   } catch (err: any) {

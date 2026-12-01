@@ -13,6 +13,15 @@ import { sendSearchResults } from "../../tools/sendSearchResults.ts";
 import { showSong } from "../../tools/showSong.ts";
 import prisma from "../db.ts";
 import { startCommandKeyboard } from "../callbacks/StartComamndKeyboard.ts";
+import { verifyTelegramLoginToken } from "../telegramAuth.ts";
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 export function registerStartCommand(bot: Bot) {
   bot.command("start", async (ctx) => {
@@ -40,55 +49,25 @@ export function registerStartCommand(bot: Bot) {
         : ctx.match.substring(5);
 
       try {
-        const apiUrl =
-          process.env.API_URL ||
-          process.env.NEXT_PUBLIC_APP_URL ||
-          "http://localhost:3000";
-
-        const response = await fetch(`${apiUrl}/api/auth/telegram/verify`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(process.env.TELEGRAM_BOT_SECRET
-              ? { "x-telegram-bot-secret": process.env.TELEGRAM_BOT_SECRET }
-              : {}),
-          },
-          body: JSON.stringify({
-            token,
-            telegramUser: {
-              id: ctx.from!.id,
-              first_name: ctx.from!.first_name,
-              last_name: ctx.from!.last_name,
-              username: ctx.from!.username,
-            },
-          }),
-        });
-
-        const result = (await response.json()) as {
-          success: boolean;
-          message?: string;
-        };
+        const result = await verifyTelegramLoginToken(token, ctx.from!);
 
         if (result.success) {
           await ctx.reply(
-            `🎉 <b>ورود با موفقیت تأیید شد!</b>\n\nهمتبار گرامی <b>${
+            `🎉 <b>ورود با موفقیت تأیید شد!</b>\n\nهمتبار گرامی <b>${escapeHtml(
               ctx.from!.first_name
-            }</b>، ورود شما به وب‌سایت دی‌بلال با موفقیت انجام شد.\nاکنون می‌توانید به مرورگر خود بازگردید و از تمام امکانات سایت استفاده کنید!`,
+            )}</b>، ورود شما به حساب کاربری دی‌بلال با موفقیت انجام شد.\nاکنون می‌توانید به اپلیکیشن یا مرورگر خود بازگردید و از تمام امکانات استفاده کنید!`,
             { parse_mode: "HTML" }
           );
         } else {
           await ctx.reply(
-            `❌ <b>خطا در تأیید ورود!</b>\n\n${
-              result.message ||
-              "درخواست ورود نامعتبر است یا مهلت زمانی آن به پایان رسیده است. لطفاً مجدداً از وب‌سایت تلاش کنید."
-            }`,
+            `❌ <b>خطا در تأیید ورود!</b>\n\n${escapeHtml(result.message)}`,
             { parse_mode: "HTML" }
           );
         }
       } catch (err) {
         console.error("Telegram auth error:", err);
         await ctx.reply(
-          "❌ خطا در برقراری ارتباط با سرور برای تأیید ورود به سایت. لطفاً بعداً دوباره امتحان کنید."
+          "❌ خطا در برقراری ارتباط با پایگاه داده برای تأیید ورود. لطفاً بعداً دوباره امتحان کنید."
         );
       }
       return;
